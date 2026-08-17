@@ -1,0 +1,53 @@
+# The directory Mix will write compiled artifacts to.
+/_build/
+
+# If you run "mix test --cover", coverage assets end up here.
+/cover/
+
+# The directory Mix generates dependency artifacts for.
+/deps/
+
+# Where 3rd-party dependencies like ExDoc output generated documentation.
+/doc/
+
+# Ignore .fetch files. You can remove this you already have the
+# dependencies fetched and installed.
+/.fetch
+
+# Also ignore archive builds (built via "mix archive.build").
+/*.ez
+
+# Ignore package tarball (built via "mix build").
+/*.tar
+
+# Ignore SQLite database files
+*.db
+*.db-shm
+*.db-wal
+
+# Ignore local env files
+.env
+.env.local
+
+# Ignore temporary files
+/tmp
+
+# Ignore OS files
+.DS_Store
+Thumbs.db
+
+# Ignore editor files
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Ignore node dependencies (for Phoenix assets)
+/node_modules/
+
+# Ignore release artifacts
+/rel/
+
+# Ignore Dialyzer PLT files
+/dialyzer/*.plt
