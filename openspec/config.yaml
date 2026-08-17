@@ -1,0 +1,54 @@
+schema: spec-driven
+
+context: |
+  Valoric B2B — the always-on runtime for autonomous AI agents. Supervision
+  trees for your agents. Hot upgrades while they run. A Phoenix LiveView that
+  never sleeps.
+
+  SOURCE OF TRUTH: read SPEC_VALORIC_B2B.md before authoring any artifact — it
+  holds the thesis, architecture, module map, build plan, and moat. DOCS/DECISIONS.md
+  tracks decision status; only the user promotes a decision to agreed.
+
+  Tech stack — CLOSED, deviations are a decision:
+  - Language: **Elixir 1.17+ / OTP 27+** — the BEAM VM is the product's structural
+    advantage. No other runtime offers supervised processes, preemptive scheduling,
+    hot code upgrades, and native distribution.
+  - Web: **Phoenix 1.7+ with LiveView** — real-time dashboard, Channels for
+    agent streaming, Presence for fleet visibility.
+  - Database: **PostgreSQL via Ecto** — tenants, billing, event-sourced
+    workflow state, agent definitions.
+  - LLM Pipeline: **Broadway** — back-pressure, exactly-once delivery,
+    concurrent provider requests.
+  - Caching: **Nebulex** — multi-level cache with TTL, sharded across cluster.
+  - Event Sourcing: **Commanded / Axon** — durable workflows, checkpointing, replay.
+  - Observability: **Telemetry + OpenTelemetry** — every agent event traceable.
+  - Clustering: **libcluster** — automatic cluster formation, agent failover.
+  - Deployment: **Mix Releases + Docker** — hot code upgrades, zero-downtime deploys.
+
+  Roles:
+  - Teacher sessions author specs/proposals only — zero implementation code.
+  - Student sessions implement exactly one approved change.
+  - A spec must be self-contained: implementable by a model that never saw the
+    originating conversation. Ambiguity in a spec is a bug in the spec.
+  - Milestones are burst-sized (≤3 days) and gate-verified: [x] means
+    verified-and-wired; gates print what they did not prove.
+
+rules:
+  proposal:
+    - Include a "Non-goals" section
+    - One subsystem per change — decompose rather than bundle
+    - State which decisions (DOCS/DECISIONS.md) the change depends on
+    - Cite the relevant section of SPEC_VALORIC_B2B.md for product context
+  specs:
+    - Define public interfaces as closed algebraic types (discriminated/tagged
+      unions, branded/nominal types, option over sentinel) in Elixir, so
+      illegal implementations are unrepresentable
+    - Every requirement testable; no TBDs; behavior parity against
+      SPEC_VALORIC_B2B.md architecture where applicable
+    - Database migrations require reversible, idempotent code
+    - Every requirement has a GIVEN/WHEN/THEN scenario
+  tasks:
+    - Small, independently verifiable steps sized to one burst
+    - Each task has a named gate (test module or verify.sh stanza)
+    - A task is "done" only when its gate prints exit 0 AND the test output is
+      recorded in tasks/state.json
