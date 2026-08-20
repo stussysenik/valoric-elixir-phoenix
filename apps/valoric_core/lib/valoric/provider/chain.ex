@@ -13,7 +13,7 @@ defmodule Valoric.Provider.Chain do
 
   """
 
-  @type provider :: :anthropic | :openai | :gemini | :bedrock | :azure | :local
+  @type provider :: :anthropic | :openai | :gemini | :cerebras | :bedrock | :azure | :local
   @type model_id :: String.t()
   @type entry :: {provider(), model_id()}
   @type t :: list(entry())

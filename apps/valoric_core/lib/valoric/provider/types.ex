@@ -5,22 +5,32 @@ defmodule Valoric.Provider.Request do
   Every provider adapter converts to/from this struct.
   """
 
-  use TypedStruct
+  @enforce_keys [:id, :tenant_id, :agent_id]
+  defstruct [
+    :id,
+    :tenant_id,
+    :agent_id,
+    messages: [],
+    system_prompt: nil,
+    max_tokens: 4096,
+    temperature: 0.7,
+    stream: false,
+    tools: [],
+    metadata: %{}
+  ]
 
-  typedstruct do
-    field(:id, String.t(), enforce: true)
-    field(:tenant_id, String.t(), enforce: true)
-    field(:agent_id, String.t(), enforce: true)
-    field(:messages, list(map()), default: [])
-    field(:system_prompt, String.t(), default: nil)
-    field(:max_tokens, non_neg_integer(), default: 4096)
-    field(:temperature, float(), default: 0.7)
-    field(:stream, boolean(), default: false)
-    field(:tools, list(map()), default: [])
-    field(:metadata, map(), default: %{})
-  end
-
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          id: String.t(),
+          tenant_id: String.t(),
+          agent_id: String.t(),
+          messages: list(map()),
+          system_prompt: String.t() | nil,
+          max_tokens: non_neg_integer(),
+          temperature: float(),
+          stream: boolean(),
+          tools: list(map()),
+          metadata: map()
+        }
 
   @doc "Create a new canonical request."
   @spec new(keyword()) :: t()
@@ -37,21 +47,30 @@ defmodule Valoric.Provider.Response do
   Every provider adapter converts its native response to this struct.
   """
 
-  use TypedStruct
+  @enforce_keys [:request_id, :provider, :model]
+  defstruct [
+    :request_id,
+    :provider,
+    :model,
+    content: "",
+    tool_calls: [],
+    tokens_used: 0,
+    cost_usd: 0.0,
+    finish_reason: :stop,
+    latency_ms: 0
+  ]
 
-  typedstruct do
-    field(:request_id, String.t(), enforce: true)
-    field(:provider, atom(), enforce: true)
-    field(:model, String.t(), enforce: true)
-    field(:content, String.t(), default: "")
-    field(:tool_calls, list(map()), default: [])
-    field(:tokens_used, non_neg_integer(), default: 0)
-    field(:cost_usd, float(), default: 0.0)
-    field(:finish_reason, atom(), default: :stop)
-    field(:latency_ms, non_neg_integer(), default: 0)
-  end
-
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          request_id: String.t(),
+          provider: atom(),
+          model: String.t(),
+          content: String.t(),
+          tool_calls: list(map()),
+          tokens_used: non_neg_integer(),
+          cost_usd: float(),
+          finish_reason: atom(),
+          latency_ms: non_neg_integer()
+        }
 
   @doc "Create a canonical response."
   @spec new(keyword()) :: t()
@@ -75,7 +94,7 @@ defmodule Valoric.Provider.Behaviour do
   @callback send_request(request()) :: {:ok, response()} | error()
 
   @doc "Send a streaming request — responses arrive as a stream of chunks."
-  @callback send_stream(request(), (chunk -> :ok)) :: {:ok, response()} | error()
+  @callback send_stream(request(), (map() -> :ok)) :: {:ok, response()} | error()
 
   @doc "Check if the provider is healthy and within rate limits."
   @callback healthy?() :: boolean()

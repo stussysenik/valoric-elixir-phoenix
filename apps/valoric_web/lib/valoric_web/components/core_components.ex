@@ -13,7 +13,7 @@ defmodule ValoricWeb.CoreComponents do
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Valoric B2B — Agentic Infrastructure</title>
-        <link phx-track-static rel="stylesheet" href={~p"/assets/app.css"} />
+        <link rel="stylesheet" href="/assets/app.css" />
       </head>
       <body class="valoric-body">
         <%= @inner_content %>

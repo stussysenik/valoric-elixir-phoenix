@@ -37,6 +37,9 @@ defmodule Valoric.Agents.Agent do
   require Logger
 
   alias Valoric.Agent
+  alias Valoric.Provider.Request
+  alias Valoric.Provider.Response
+  alias Valoric.Provider.Adapter
 
   defstruct [
     :def,
@@ -100,6 +103,25 @@ defmodule Valoric.Agents.Agent do
     GenServer.call(agent, :get_spend)
   end
 
+  @doc "Record spend for an agent (called by provider gateway)."
+  @spec record_spend(pid() | String.t(), float(), non_neg_integer()) :: :ok
+  def record_spend(agent, dollars, tokens) do
+    GenServer.call(agent, {:record_spend, dollars, tokens})
+  end
+
+  @doc "Process a prompt through the provider chain. Returns the LLM response."
+  @spec process_prompt(pid() | String.t(), String.t(), keyword()) ::
+          {:ok, Valoric.Provider.Response.t()} | {:error, atom()}
+  def process_prompt(agent, prompt, opts \\ []) do
+    GenServer.call(agent, {:process_prompt, prompt, opts}, 30_000)
+  end
+
+  @doc "Get the agent's conversation context."
+  @spec context(pid() | String.t()) :: list(map())
+  def context(agent) do
+    GenServer.call(agent, :get_context)
+  end
+
   # ── Server Callbacks ────────────────────────────────────────────
 
   @impl true
@@ -134,7 +156,8 @@ defmodule Valoric.Agents.Agent do
   end
 
   @impl true
-  def handle_call(:pause, _from, %{state: current} = state) when current in [:idle, :running, :waiting_tool] do
+  def handle_call(:pause, _from, %{state: current} = state)
+      when current in [:idle, :running, :waiting_tool] do
     new_state = %{state | state: :paused}
     :telemetry.execute([:valoric, :agent, :paused], %{}, %{agent_id: state.def.id})
     {:reply, :ok, new_state}
@@ -161,6 +184,82 @@ defmodule Valoric.Agents.Agent do
   end
 
   @impl true
+  def handle_call(:get_context, _from, state) do
+    {:reply, state.context, state}
+  end
+
+  @impl true
+  def handle_call({:record_spend, dollars, tokens}, _from, state) do
+    new_spend = %{
+      dollars: state.spend.dollars + dollars,
+      tokens: state.spend.tokens + tokens
+    }
+
+    new_state = %{state | spend: new_spend}
+
+    # Check budget after recording spend
+    new_state =
+      if Agent.Budget.exceeded?(state.def.budget, new_spend) do
+        Logger.warning("Agent #{state.def.id} hit budget ceiling — pausing")
+        :telemetry.execute([:valoric, :agent, :budget_hit], %{}, %{agent_id: state.def.id})
+        %{new_state | state: :paused}
+      else
+        new_state
+      end
+
+    {:reply, :ok, new_state}
+  end
+
+  @impl true
+  def handle_call({:process_prompt, prompt, opts}, _from, state) do
+    # Build the request from the agent's definition + incoming prompt
+    {provider, model} = List.first(state.def.provider_chain) || {:stub, "default"}
+
+    # Append user message to context
+    new_context = state.context ++ [%{role: "user", content: prompt}]
+
+    request = Request.new(
+      tenant_id: state.def.tenant_id,
+      agent_id: state.def.id,
+      messages: new_context,
+      system_prompt: Keyword.get(opts, :system_prompt),
+      max_tokens: Keyword.get(opts, :max_tokens, 4096),
+      temperature: Keyword.get(opts, :temperature, 0.7)
+    )
+
+    # Send through the adapter
+    adapter = Adapter.lookup(provider)
+
+    case adapter.send_request(request, model) do
+      {:ok, %Response{} = response} ->
+        # Update context + spend
+        updated_context = new_context ++ [%{role: "assistant", content: response.content}]
+
+        new_spend = %{
+          dollars: state.spend.dollars + response.cost_usd,
+          tokens: state.spend.tokens + response.tokens_used
+        }
+
+        :telemetry.execute([:valoric, :agent, :prompt_processed], %{
+          tokens: response.tokens_used,
+          cost: response.cost_usd,
+          latency: response.latency_ms
+        }, %{
+          agent_id: state.def.id,
+          tenant_id: state.def.tenant_id,
+          provider: provider
+        })
+
+        new_state = %{state | context: updated_context, spend: new_spend, state: :idle}
+        {:reply, {:ok, response}, new_state}
+
+      {:error, reason} ->
+        Logger.warning("Agent #{state.def.id} prompt failed: #{inspect(reason)} (#{provider})")
+        {:reply, {:error, reason}, %{state | state: :idle}}
+    end
+  end
+
+  @impl true
   def handle_info(:check_budget, %{def: %{budget: budget}, spend: spend} = state) do
     if Agent.Budget.exceeded?(budget, spend) do
       Logger.warning("Agent #{state.def.id} hit budget ceiling — pausing")
@@ -175,12 +274,16 @@ defmodule Valoric.Agents.Agent do
   def terminate(reason, state) do
     Logger.info("Agent #{state.def.id} terminating: #{inspect(reason)}")
 
-    :telemetry.execute([:valoric, :agent, :terminated], %{
-      reason: inspect(reason)
-    }, %{
-      agent_id: state.def.id,
-      tenant_id: state.def.tenant_id
-    })
+    :telemetry.execute(
+      [:valoric, :agent, :terminated],
+      %{
+        reason: inspect(reason)
+      },
+      %{
+        agent_id: state.def.id,
+        tenant_id: state.def.tenant_id
+      }
+    )
 
     :ok
   end

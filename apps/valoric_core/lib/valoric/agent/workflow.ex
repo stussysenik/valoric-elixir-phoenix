@@ -12,18 +12,16 @@ defmodule Valoric.Agent.Workflow do
   - `checkpoints` — map of step index → event data for replay.
   """
 
-  use TypedStruct
+  defstruct steps: [], current_step: 0, checkpoints: %{}
 
-  typedstruct do
-    field(:steps, list(Valoric.Agent.Workflow.Step.t()), default: [])
-    field(:current_step, non_neg_integer(), default: 0)
-    field(:checkpoints, map(), default: %{})
-  end
-
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          steps: list(Valoric.Agent.Workflow.Step.t()),
+          current_step: non_neg_integer(),
+          checkpoints: map()
+        }
 
   @doc "Create a new workflow from a list of steps."
-  @spec new(list(map() | Valoric.Agent.Workflow.Step.t())) :: t()
+  @spec new(list(map() | Valoric.Agent.Workflow.Step.t() | keyword())) :: t()
   def new(steps) when is_list(steps) do
     normalized =
       Enum.map(steps, fn
@@ -49,7 +47,7 @@ defmodule Valoric.Agent.Workflow do
 
   @doc "Advance to the next step, recording a checkpoint."
   @spec advance(t(), checkpoint_data :: map()) :: t()
-  def advance(%__MODULE__{steps: steps, current_step: idx, checkpoints: cps} = wf, data) do
+  def advance(%__MODULE__{current_step: idx, checkpoints: cps} = wf, data) do
     new_cps = Map.put(cps, idx, data)
 
     %__MODULE__{wf | current_step: idx + 1, checkpoints: new_cps}

@@ -12,16 +12,16 @@ defmodule ValoricWeb.PageLive do
   def mount(_params, _session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Valoric.PubSub, "agents:*")
-      Phoenix.PubSub.subscribe(Valoric.PubSub, "tenants:*")
     end
+
+    agents = Valoric.Runtime.list_agents()
 
     {:ok,
      assign(socket,
-       agents: Valoric.Runtime.list_agents(),
-       total_agents: 0,
-       active_agents: 0,
-       total_spend: %{dollars: 0.0, tokens: 0},
-       uptime: "0s"
+       agents: agents,
+       total_agents: length(agents),
+       active_agents: count_by_state(agents, :running),
+       total_spend: %{dollars: 0.0, tokens: 0}
      )}
   end
 
@@ -36,19 +36,19 @@ defmodule ValoricWeb.PageLive do
 
       <section class="metrics-grid">
         <div class="metric-card">
-          <span class="metric-value">{@total_agents}</span>
+          <span class="metric-value"><%= @total_agents %></span>
           <span class="metric-label">Total Agents</span>
         </div>
         <div class="metric-card">
-          <span class="metric-value">{@active_agents}</span>
+          <span class="metric-value"><%= @active_agents %></span>
           <span class="metric-label">Active Agents</span>
         </div>
         <div class="metric-card">
-          <span class="metric-value">$ {@total_spend.dollars |> Float.round(2)}</span>
+          <span class="metric-value">$ <%= Float.round(@total_spend.dollars, 2) %></span>
           <span class="metric-label">Total Spend</span>
         </div>
         <div class="metric-card">
-          <span class="metric-value">{format_number(@total_spend.tokens)}</span>
+          <span class="metric-value"><%= format_number(@total_spend.tokens) %></span>
           <span class="metric-label">Tokens Used</span>
         </div>
       </section>
@@ -59,11 +59,10 @@ defmodule ValoricWeb.PageLive do
           <p class="empty-state">No agents running. Deploy your first agent to get started.</p>
         <% else %>
           <ul class="agent-list">
-            <%= for {agent_id, state} <- @agents do %>
+            <%= for {_agent_id, state} <- @agents do %>
               <li class="agent-item">
-                <span class="agent-status status-#{state}"></span>
-                <span class="agent-id">{agent_id}</span>
-                <span class="agent-state">{state}</span>
+                <span class={"agent-status status-#{state}"}></span>
+                <span class="agent-state"><%= state %></span>
               </li>
             <% end %>
           </ul>
@@ -73,35 +72,57 @@ defmodule ValoricWeb.PageLive do
       <footer class="dashboard-footer">
         <span>Status: <strong>Nominal</strong></span>
         <span>BEAM: <strong><%= System.otp_release() %></strong></span>
-        <span>Uptime: <strong><%= @uptime %></strong></span>
       </footer>
     </div>
     """
   end
 
   @impl true
-  def handle_info({:agent_started, agent_id}, socket) do
-    {:noreply, update(socket, :agents, &[{agent_id, :idle} | &1])}
+  def handle_info({:agent_started, _agent_id}, socket) do
+    agents = Valoric.Runtime.list_agents()
+
+    {:noreply,
+     assign(socket,
+       agents: agents,
+       total_agents: length(agents),
+       active_agents: count_by_state(agents, :running)
+     )}
   end
 
-  def handle_info({:agent_state_changed, agent_id, state}, socket) do
-    agents =
-      socket.assigns.agents
-      |> Enum.map(fn
-        {^agent_id, _} -> {agent_id, state} -> {agent_id, state}
-        other -> other
-      end)
+  def handle_info({:agent_state_changed, _agent_id, _state}, socket) do
+    agents = Valoric.Runtime.list_agents()
 
-    {:noreply, assign(socket, agents: agents)}
+    {:noreply,
+     assign(socket,
+       agents: agents,
+       active_agents: count_by_state(agents, :running)
+     )}
   end
 
-  def handle_info({:agent_stopped, agent_id}, socket) do
-    {:noreply, update(socket, :agents, &Enum.reject(&1, fn {id, _} -> id == agent_id end))}
+  def handle_info({:agent_stopped, _agent_id}, socket) do
+    agents = Valoric.Runtime.list_agents()
+
+    {:noreply,
+     assign(socket,
+       agents: agents,
+       total_agents: length(agents),
+       active_agents: count_by_state(agents, :running)
+     )}
   end
 
   # ── Private ─────────────────────────────────────────────────────
 
-  defp format_number(n) when is_integer(n) do
-    n |> Integer.to_string() |> String.reverse() |> String.graphemes() |> Enum.chunk_every(3) |> Enum.join(",") |> String.reverse()
+  defp count_by_state(agents, state) do
+    Enum.count(agents, fn {_id, s} -> s == state end)
+  end
+
+  def format_number(n) when is_integer(n) do
+    n
+    |> Integer.to_string()
+    |> String.reverse()
+    |> String.graphemes()
+    |> Enum.chunk_every(3)
+    |> Enum.join(",")
+    |> String.reverse()
   end
 end

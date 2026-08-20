@@ -18,20 +18,28 @@ defmodule Valoric.Agent.Def do
   - `workflow` — The step graph: what the agent does and in what order.
   """
 
-  use TypedStruct
+  @enforce_keys [:id, :tenant_id, :name, :budget]
+  defstruct [
+    :id,
+    :tenant_id,
+    :name,
+    :budget,
+    provider_chain: [],
+    memory: :rolling_window,
+    tools: [],
+    workflow: nil
+  ]
 
-  typedstruct do
-    field(:id, String.t(), enforce: true)
-    field(:tenant_id, String.t(), enforce: true)
-    field(:name, String.t(), enforce: true)
-    field(:provider_chain, list({atom(), String.t()}), enforce: true, default: [])
-    field(:budget, Valoric.Agent.Budget.t(), enforce: true)
-    field(:memory, Valoric.Agent.Memory.t(), enforce: true, default: :rolling_window)
-    field(:tools, list(Valoric.Agent.Tool.t()), default: [])
-    field(:workflow, Valoric.Agent.Workflow.t(), default: nil)
-  end
-
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          id: String.t(),
+          tenant_id: String.t(),
+          name: String.t(),
+          provider_chain: list({atom(), String.t()}),
+          budget: Valoric.Agent.Budget.t(),
+          memory: Valoric.Agent.Memory.t(),
+          tools: list(Valoric.Agent.Tool.t()),
+          workflow: Valoric.Agent.Workflow.t() | nil
+        }
 
   @doc """
   Creates a new agent definition with a generated ULID.
@@ -55,7 +63,7 @@ defmodule Valoric.Agent.Def do
       memory: Keyword.get(fields, :memory, :rolling_window),
       tools: Keyword.get(fields, :tools, []),
       workflow: Keyword.get(fields, :workflow)
-    end
+    }
 
     case validate(struct) do
       :ok -> {:ok, struct}

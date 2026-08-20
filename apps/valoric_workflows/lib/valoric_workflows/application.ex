@@ -5,6 +5,9 @@ defmodule ValoricWorkflows.Application do
 
   @impl true
   def start(_type, _args) do
+    # Create the ETS table for events
+    :ets.new(:valoric_events, [:named_table, :public, :ordered_set])
+
     children = [
       {DynamicSupervisor, strategy: :one_for_one, name: Valoric.Workflows.Supervisor}
     ]
@@ -29,6 +32,7 @@ defmodule Valoric.Workflows.Executor do
   use GenServer, restart: :temporary
 
   alias Valoric.Agent.Workflow
+  alias Valoric.Workflows.EventStore
 
   defstruct [
     :id,
@@ -68,5 +72,92 @@ defmodule Valoric.Workflows.Executor do
   @impl true
   def handle_call(:get_events, _from, state) do
     {:reply, state.events, state}
+  end
+
+  @impl true
+  def handle_call({:execute_step, step_index, input}, _from, state) do
+    case Enum.at(state.workflow.steps, step_index) do
+      nil ->
+        {:reply, {:error, :invalid_step}, state}
+
+      step ->
+        # Check if this step was already completed (idempotent replay)
+        existing = Enum.find(state.events, fn e -> e.step_index == step_index end)
+
+        if existing do
+          {:reply, {:ok, existing.output}, state}
+        else
+          # Execute the step
+          output = execute_step(step, input)
+
+          # Persist the event
+          {:ok, event} =
+            EventStore.append_event(state.id, %{
+              step_index: step_index,
+              step_name: step.name,
+              input: %{input: input},
+              output: %{output: output}
+            })
+
+          new_events = [event | state.events]
+
+          new_workflow =
+            Workflow.advance(state.workflow, %{step_index: step_index, output: output})
+
+          new_state = %{
+            state
+            | events: new_events,
+              workflow: new_workflow,
+              status: if(Workflow.complete?(new_workflow), do: :completed, else: :running)
+          }
+
+          {:reply, {:ok, output}, new_state}
+        end
+    end
+  end
+
+  @impl true
+  def handle_call(:replay, _from, state) do
+    # Replay from the event store
+    events = EventStore.get_events_by_workflow(state.id)
+
+    last_checkpoint =
+      if events == [] do
+        0
+      else
+        Enum.max_by(events, & &1.step_index).step_index + 1
+      end
+
+    new_workflow = %{
+      state.workflow
+      | current_step: last_checkpoint,
+        checkpoints: Map.new(events, fn e -> {e.step_index, e.output} end)
+    }
+
+    {:reply, {:ok, last_checkpoint}, %{state | workflow: new_workflow, events: events}}
+  end
+
+  # ── Private ─────────────────────────────────────────────────────
+
+  defp execute_step(step, input) do
+    case step.type do
+      :llm ->
+        # In production, this would call the provider gateway
+        "LLM response for: #{step.prompt}"
+
+      :tool ->
+        # In production, this would call the tool sandbox
+        "Tool result for: #{step.tool_name}"
+
+      :condition ->
+        if step.condition && step.condition.(input) do
+          "condition_true"
+        else
+          "condition_false"
+        end
+
+      _ ->
+        "unknown_step_type"
+    end
   end
 end

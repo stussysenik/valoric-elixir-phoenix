@@ -6,8 +6,9 @@ config :logger, level: :debug
 
 # Development endpoint
 config :valoric_web, ValoricWeb.Endpoint,
-  http: [ip: {127, 0, 0, 1}, port: String.to_integer(System.get_env("PORT", "4000")],
-  secret_key_base: "dev_secret_key_base_valoric_b2b_at_least_64_bytes_long_for_dev_mode_only_0000000000",
+  http: [ip: {127, 0, 0, 1}, port: String.to_integer(System.get_env("PORT", "4000"))],
+  secret_key_base:
+    "dev_secret_key_base_valoric_b2b_at_least_64_bytes_long_for_dev_mode_only_0000000000",
   server: true,
   live_view: [signing_salt: "dev_live_view_salt_valoric_b2b_000000"]
 

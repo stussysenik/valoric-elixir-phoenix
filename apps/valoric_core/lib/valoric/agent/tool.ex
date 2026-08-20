@@ -6,18 +6,24 @@ defmodule Valoric.Agent.Tool do
   strategy (sandboxed process, in-process function, or external HTTP call).
   """
 
-  use TypedStruct
+  @enforce_keys [:name]
+  defstruct [
+    :name,
+    description: "",
+    parameters: %{},
+    timeout_ms: 30_000,
+    invocation: :sandboxed,
+    endpoint: nil
+  ]
 
-  typedstruct do
-    field(:name, String.t(), enforce: true)
-    field(:description, String.t(), default: "")
-    field(:parameters, map(), default: %{})
-    field(:timeout_ms, non_neg_integer(), default: 30_000)
-    field(:invocation, :sandboxed | :in_process | :http, default: :sandboxed)
-    field(:endpoint, String.t(), default: nil)
-  end
-
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          name: String.t(),
+          description: String.t(),
+          parameters: map(),
+          timeout_ms: non_neg_integer(),
+          invocation: :sandboxed | :in_process | :http,
+          endpoint: String.t() | nil
+        }
 
   @doc "Create a new tool definition."
   @spec new(keyword()) :: t()

@@ -8,20 +8,19 @@ defmodule Valoric.Umbrella.MixProject do
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       aliases: aliases(),
-      releases: releases(),
-      preferred_cli_env: [
-        "test.all": :test,
-        "verify": :dev
-      ]
+      releases: releases()
     ]
+  end
+
+  def cli do
+    [preferred_envs: ["test.all": :test, verify: :dev]]
   end
 
   defp deps do
     [
-      # Credo for static analysis (optional, can be enabled later)
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      # Dialyxir for type checking (optional, can be enabled later)
-      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
+      # Static analysis and type checking are optional and can be enabled later
+      # {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      # {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 
@@ -56,7 +55,7 @@ defmodule Valoric.Umbrella.MixProject do
           valoric_web: :permanent
         ],
         include_executables_for: [:unix],
-        cookie: :"valoric_b2b_cluster"
+        cookie: :valoric_b2b_cluster
       ]
     ]
   end

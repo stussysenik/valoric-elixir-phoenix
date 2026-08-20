@@ -27,6 +27,7 @@ defmodule ValoricRuntime.MixProject do
   defp deps do
     [
       {:valoric_core, in_umbrella: true},
+      {:valoric_provider, in_umbrella: true},
       {:telemetry, "~> 1.2"}
     ]
   end

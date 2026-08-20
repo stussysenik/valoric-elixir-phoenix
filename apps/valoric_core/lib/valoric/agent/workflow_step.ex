@@ -6,19 +6,26 @@ defmodule Valoric.Agent.Workflow.Step do
   and type-specific configuration.
   """
 
-  use TypedStruct
+  @enforce_keys [:name, :type]
+  defstruct [
+    :name,
+    :type,
+    prompt: nil,
+    tool_name: nil,
+    condition: nil,
+    output_schema: nil,
+    branches: []
+  ]
 
-  typedstruct do
-    field(:name, String.t(), enforce: true)
-    field(:type, :llm | :tool | :condition | :parallel, enforce: true)
-    field(:prompt, String.t(), default: nil)
-    field(:tool_name, String.t(), default: nil)
-    field(:condition, (map() -> boolean()), default: nil)
-    field(:output_schema, map(), default: nil)
-    field(:branches, list(t()), default: [])
-  end
-
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          name: String.t(),
+          type: :llm | :tool | :condition | :parallel,
+          prompt: String.t() | nil,
+          tool_name: String.t() | nil,
+          condition: (map() -> boolean()) | nil,
+          output_schema: map() | nil,
+          branches: list(t())
+        }
 
   @doc "Create a new workflow step."
   @spec new(keyword()) :: t()

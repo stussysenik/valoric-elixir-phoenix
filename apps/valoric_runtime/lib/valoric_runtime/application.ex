@@ -16,8 +16,12 @@ defmodule ValoricRuntime.Application do
     children = [
       # Registry for looking up agents by ID (distributed by default)
       {Registry, keys: :unique, name: Valoric.AgentRegistry},
+      # Registry for tenant supervisors and agent supervisors
+      {Registry, keys: :unique, name: Valoric.Tenants.Registry},
       # Dynamic supervisor for tenant subtrees
-      {DynamicSupervisor, strategy: :one_for_one, name: Valoric.DynamicSupervisor}
+      {DynamicSupervisor, strategy: :one_for_one, name: Valoric.DynamicSupervisor},
+      # Task supervisor for sandboxed tool execution
+      {Task.Supervisor, name: Valoric.Tools.Supervisor}
     ]
 
     Supervisor.start_link(children,

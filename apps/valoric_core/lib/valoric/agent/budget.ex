@@ -15,15 +15,14 @@ defmodule Valoric.Agent.Budget do
 
   """
 
-  use TypedStruct
+  @enforce_keys [:dollars, :tokens]
+  defstruct [:dollars, :tokens, per: :day]
 
-  typedstruct do
-    field(:dollars, float(), enforce: true)
-    field(:tokens, non_neg_integer(), enforce: true)
-    field(:per, :day | :hour | :run, default: :day)
-  end
-
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          dollars: float(),
+          tokens: non_neg_integer(),
+          per: :day | :hour | :run
+        }
 
   @doc "Create a daily budget with the given dollar and token limits."
   @spec daily(float(), non_neg_integer()) :: t()

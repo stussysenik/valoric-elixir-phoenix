@@ -29,12 +29,16 @@ defmodule Valoric.Runtime do
     # Register under the tenant supervisor for isolation
     child_spec = %{
       id: {Agent, def.id},
-      start: {Agent, :start_link, [[def: def, name: {:via, Registry, {Valoric.AgentRegistry, def.id}}]]},
-      restart: :transmanent,
+      start:
+        {Agent, :start_link,
+         [[def: def, name: {:via, Registry, {Valoric.AgentRegistry, def.id}}]]},
+      restart: :transient,
       type: :worker
     }
 
-    case DynamicSupervisor.start_child(Valoric.DynamicSupervisor, child_spec) do
+    supervisor = get_tenant_supervisor(def.tenant_id)
+
+    case DynamicSupervisor.start_child(supervisor, child_spec) do
       {:ok, pid} ->
         Logger.info("Started agent #{def.id} (#{def.name})")
         {:ok, pid}
@@ -51,6 +55,36 @@ defmodule Valoric.Runtime do
 
   def start_agent(_), do: {:error, :invalid_def}
 
+  defp get_tenant_supervisor(tenant_id) do
+    case Registry.lookup(Valoric.Tenants.Registry, {:tenant_agent_supervisor, tenant_id}) do
+      [{pid, _}] when is_pid(pid) -> pid
+      [] -> Valoric.DynamicSupervisor
+    end
+  end
+
+  @doc """
+  Start multiple agents from a list of definitions.
+
+  Returns `{:ok, pids}` on full success, or `{:error, :invalid_def, index}`
+  indicating which definition failed.
+  """
+  @spec start_batch(list(Def.t())) ::
+          {:ok, list(pid())} | {:error, :invalid_def, non_neg_integer()}
+  def start_batch(defs) when is_list(defs) do
+    defs
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, [], []}, fn {defn, idx}, {:ok, pids, errors} ->
+      case start_agent(def: defn) do
+        {:ok, pid} -> {:cont, {:ok, [pid | pids], errors}}
+        {:error, reason} -> {:halt, {:error, reason, idx}}
+      end
+    end)
+    |> case do
+      {:ok, pids, _} -> {:ok, Enum.reverse(pids)}
+      {:error, reason, idx} -> {:error, reason, idx}
+    end
+  end
+
   @doc "Stop an agent gracefully."
   @spec stop_agent(pid() | String.t()) :: :ok | {:error, :not_found}
   def stop_agent(agent) when is_pid(agent) do
@@ -59,7 +93,7 @@ defmodule Valoric.Runtime do
 
   def stop_agent(agent_id) when is_binary(agent_id) do
     case Registry.lookup(Valoric.AgentRegistry, agent_id) do
-      [{pid}] -> stop_agent(pid)
+      [{pid, _value}] -> stop_agent(pid)
       [] -> {:error, :not_found}
     end
   end
@@ -77,15 +111,26 @@ defmodule Valoric.Runtime do
   end
 
   @doc "List all running agents."
-  @spec list_agents() :: list({String.t(), pid(), atom()})
-  def list_agents do
+  @spec list_agents(keyword()) :: list({String.t(), atom()})
+  def list_agents(opts \\ []) do
+    state_filter = Keyword.get(opts, :state)
+
     DynamicSupervisor.which_children(Valoric.DynamicSupervisor)
     |> Enum.flat_map(fn {_, pid, :worker, [Agent]} when is_pid(pid) ->
       case Agent.state(pid) do
-        {:error, _} -> []
-        state -> [{pid, state}]
+        {:error, _} ->
+          []
+
+        state ->
+          if state_filter && state != state_filter, do: [], else: [{pid, state}]
       end
     end)
+  end
+
+  @doc "Record spend for an agent. Called by the provider gateway."
+  @spec record_spend(pid() | String.t(), float(), non_neg_integer()) :: :ok
+  def record_spend(agent, dollars, tokens) do
+    Agent.record_spend(agent, dollars, tokens)
   end
 
   @doc "Pause an agent."
@@ -99,4 +144,15 @@ defmodule Valoric.Runtime do
   @doc "Get current spend for an agent."
   @spec spend(pid() | String.t()) :: map()
   def spend(agent), do: Agent.spend(agent)
+
+  @doc "Process a prompt through an agent's provider chain."
+  @spec process_prompt(pid() | String.t(), String.t(), keyword()) ::
+          {:ok, Valoric.Provider.Response.t()} | {:error, atom()}
+  def process_prompt(agent, prompt, opts \\ []) do
+    Agent.process_prompt(agent, prompt, opts)
+  end
+
+  @doc "Get an agent's conversation context."
+  @spec context(pid() | String.t()) :: list(map())
+  def context(agent), do: Agent.context(agent)
 end

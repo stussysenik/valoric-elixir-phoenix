@@ -9,7 +9,8 @@ defmodule ValoricWeb.Endpoint do
   @session_options [
     store: :cookie,
     signing_salt: "valoric_b2b_dev",
-    same_site: "Lax"
+    same_site: "Lax",
+    key: "_valoric_b2b_key"
   ]
 
   # WebSocket for LiveView

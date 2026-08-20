@@ -33,12 +33,14 @@ defmodule ValoricWeb.MixProject do
       {:phoenix_live_view, "~> 0.20"},
       {:phoenix_html, "~> 4.0"},
       {:phoenix_pubsub, "~> 2.1"},
+      # Gettext for i18n
+      {:gettext, "~> 0.24"},
       # SQLite via Ecto (levelsio philosophy — single file, zero config)
       {:ecto_sqlite3, "~> 0.16"},
       # JSON
       {:jason, "~> 1.4"},
-      # Web server
-      {:bandit, "~> 1.5"},
+      # Web server (Cowboy — default for Phoenix 1.7)
+      {:plug_cowboy, "~> 2.7"},
       # Telemetry
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.1"},

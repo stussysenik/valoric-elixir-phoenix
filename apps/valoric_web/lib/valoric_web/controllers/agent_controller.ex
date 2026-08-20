@@ -6,18 +6,19 @@ defmodule ValoricWeb.AgentController do
   alias Valoric.Runtime
   alias Valoric.Agent.Def
 
-  def index(conn, %{"tenant_id" => tenant_id}) do
+  def index(conn, %{"id" => tenant_id}) do
     agents = Runtime.list_agents()
     json(conn, %{tenant_id: tenant_id, agents: agents})
   end
 
   def show(conn, %{"id" => agent_id}) do
     case Registry.lookup(Valoric.AgentRegistry, agent_id) do
-      [{pid}] ->
+      [{pid, _value}] ->
         json(conn, %{
           id: agent_id,
           state: Runtime.state(pid),
-          spend: Runtime.spend(pid)
+          spend: Runtime.spend(pid),
+          context: Runtime.context(pid)
         })
 
       [] ->
@@ -27,17 +28,34 @@ defmodule ValoricWeb.AgentController do
     end
   end
 
-  def create(conn, %{"tenant_id" => tenant_id, agent_params: params}) do
+  def create(conn, %{"id" => tenant_id} = params) do
+    agent_params = Map.get(params, "agent_params", %{})
+
+    provider_chain = parse_provider_chain(agent_params["provider_chain"])
+
+    budget_dollars = String.to_float(agent_params["budget_dollars"] || "1.0")
+    budget_tokens = String.to_integer(agent_params["budget_tokens"] || "100000")
+
+    name = agent_params["name"] || "agent-#{String.slice(Valoric.ULID.generate(), 0, 8)}"
+
     {:ok, agent_def} =
       Def.new(
-        Keyword.merge(Map.to_list(params), tenant_id: tenant_id)
+        tenant_id: tenant_id,
+        name: name,
+        provider_chain: provider_chain,
+        budget: Valoric.Agent.Budget.daily(budget_dollars, budget_tokens)
       )
 
     case Runtime.start_agent(def: agent_def) do
-      {:ok, pid} ->
+      {:ok, _pid} ->
         conn
         |> put_status(:created)
-        |> json(%{id: agent_def.id, name: agent_def.name, pid: inspect(pid)})
+        |> json(%{
+          id: agent_def.id,
+          name: agent_def.name,
+          provider_chain: Enum.map(provider_chain, fn {p, m} -> [to_string(p), m] end),
+          budget: %{dollars: budget_dollars, tokens: budget_tokens, per: :day}
+        })
 
       {:error, reason} ->
         conn
@@ -46,18 +64,39 @@ defmodule ValoricWeb.AgentController do
     end
   end
 
-  def invoke(conn, %{"id" => agent_id}) do
+  def invoke(conn, %{"id" => agent_id, "prompt" => prompt} = _params) do
     case Registry.lookup(Valoric.AgentRegistry, agent_id) do
-      [{pid}] ->
-        {:ok, agent_def} = Def.new(tenant_id: "invoke", name: "invoke")
-        Runtime.start_agent(def: agent_def)
-        json(conn, %{status: "invoked", agent_id: agent_id})
+      [{pid, _value}] ->
+        case Runtime.process_prompt(pid, prompt, system_prompt: "You are a helpful AI assistant. Be concise and useful.") do
+          {:ok, response} ->
+            json(conn, %{
+              agent_id: agent_id,
+              response: response.content,
+              provider: to_string(response.provider),
+              model: response.model,
+              tokens_used: response.tokens_used,
+              cost_usd: Float.round(response.cost_usd, 6),
+              latency_ms: response.latency_ms
+            })
+
+          {:error, reason} ->
+            conn
+            |> put_status(:unprocessable_entity)
+            |> json(%{agent_id: agent_id, error: inspect(reason)})
+        end
 
       [] ->
         conn
         |> put_status(:not_found)
         |> json(%{error: "agent not found"})
     end
+  end
+
+  def invoke(conn, %{"id" => agent_id}) do
+    # No prompt provided
+    conn
+    |> put_status(:bad_request)
+    |> json(%{error: "missing 'prompt' field", agent_id: agent_id})
   end
 
   def delete(conn, %{"id" => agent_id}) do
@@ -69,7 +108,7 @@ defmodule ValoricWeb.AgentController do
 
   def costs(conn, %{"id" => agent_id}) do
     case Registry.lookup(Valoric.AgentRegistry, agent_id) do
-      [{pid}] ->
+      [{pid, _value}] ->
         json(conn, %{agent_id: agent_id, spend: Runtime.spend(pid)})
 
       [] ->
@@ -77,6 +116,18 @@ defmodule ValoricWeb.AgentController do
         |> put_status(:not_found)
         |> json(%{error: "agent not found"})
     end
+  end
+
+  # ── Private ─────────────────────────────────────────────────────
+
+  defp parse_provider_chain(nil), do: [{:cerebras, "llama3.1-8b"}]
+
+  defp parse_provider_chain(chain) when is_list(chain) do
+    Enum.flat_map(chain, fn
+      [provider, model] -> [{String.to_atom(provider), model}]
+      {provider, model} -> [{provider, model}]
+      _ -> []
+    end)
   end
 end
 

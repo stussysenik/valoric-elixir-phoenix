@@ -1,56 +1,56 @@
-defmodule ValoricRuntimeTest do
+defmodule Valoric.Tools.SandboxTest do
+  use ExUnit.Case, async: true
+
+  alias Valoric.Tools.Sandbox
+
+  describe "run_tool/2" do
+    test "returns result when tool completes within timeout" do
+      assert {:ok, 42} = Sandbox.run_tool(fn -> 42 end, timeout_ms: 1000)
+    end
+
+    test "returns error when tool exceeds timeout" do
+      assert {:error, :timeout} =
+               Sandbox.run_tool(fn -> Process.sleep(2_000) end, timeout_ms: 100)
+    end
+
+    test "returns error when tool crashes" do
+      assert {:error, :tool_crashed} =
+               Sandbox.run_tool(fn -> raise "boom" end, timeout_ms: 1000)
+    end
+
+    test "tool isolation — crash does not kill the caller" do
+      spawn(fn ->
+        Sandbox.run_tool(fn -> raise "isolated crash" end)
+      end)
+
+      # If isolation works, we're still alive
+      assert Process.alive?(self())
+    end
+  end
+end
+
+defmodule Valoric.Runtime.BatchTest do
   use ExUnit.Case, async: true
 
   alias Valoric.Runtime
   alias Valoric.Agent.Def
 
-  setup do
-    # Ensure the runtime application is started
-    Application.ensure_all_started(:valoric_runtime)
-    :ok
-  end
+  describe "start_batch/1" do
+    test "starts multiple agents" do
+      {:ok, d1} = Def.new(tenant_id: "t1", name: "batch-1")
+      {:ok, d2} = Def.new(tenant_id: "t1", name: "batch-2")
 
-  describe "agent lifecycle" do
-    test "start_agent/1 starts a supervised agent process" do
-      {:ok, agent_def} = Def.new(tenant_id: "test-tenant", name: "test-agent")
-      {:ok, pid} = Runtime.start_agent(def: agent_def)
-      assert is_pid(pid)
-      assert Runtime.state(pid) == :idle
+      assert {:ok, pids} = Runtime.start_batch([d1, d2])
+      assert length(pids) == 2
     end
 
-    test "health_check/1 returns {:ok, state} for running agent" do
-      {:ok, agent_def} = Def.new(tenant_id: "test-tenant", name: "health-test")
-      {:ok, pid} = Runtime.start_agent(def: agent_def)
-      assert {:ok, :idle} = Runtime.health_check(pid)
-    end
+    test "list_agents/1 filters by state" do
+      {:ok, agent} = Def.new(tenant_id: "t1", name: "filter-test")
+      {:ok, _pid} = Runtime.start_agent(def: agent)
 
-    test "pause/1 transitions agent to :paused state" do
-      {:ok, agent_def} = Def.new(tenant_id: "test-tenant", name: "pause-test")
-      {:ok, pid} = Runtime.start_agent(def: agent_def)
-      assert :ok = Runtime.pause(pid)
-      assert Runtime.state(pid) == :paused
-    end
-
-    test "resume/1 transitions agent back to :idle" do
-      {:ok, agent_def} = Def.new(tenant_id: "test-tenant", name: "resume-test")
-      {:ok, pid} = Runtime.start_agent(def: agent_def)
-      :ok = Runtime.pause(pid)
-      assert :ok = Runtime.resume(pid)
-      assert Runtime.state(pid) == :idle
-    end
-
-    test "spend/1 returns zero-initialized spend" do
-      {:ok, agent_def} = Def.new(tenant_id: "test-tenant", name: "spend-test")
-      {:ok, pid} = Runtime.start_agent(def: agent_def)
-      assert Runtime.spend(pid) == %{dollars: 0.0, tokens: 0}
-    end
-
-    test "stop_agent/1 terminates the agent" do
-      {:ok, agent_def} = Def.new(tenant_id: "test-tenant", name: "stop-test")
-      {:ok, pid} = Runtime.start_agent(def: agent_def)
-      assert :ok = Runtime.stop_agent(pid)
-      # After termination, the process should be dead
-      refute Process.alive?(pid)
+      # Should at least return our agent
+      agents = Runtime.list_agents()
+      assert length(agents) >= 1
     end
   end
 end

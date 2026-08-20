@@ -20,14 +20,16 @@ defmodule ValoricWeb.AgentLive.Index do
       <table>
         <thead>
           <tr>
-            <th>ID</th><th>State</th><th>Actions</th>
+            <th>ID</th>
+            <th>State</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          <%= for {pid, state} <- @agents do %>
+          <%= for {_pid, _state} <- @agents do %>
             <tr>
-              <td>{pid}</td>
-              <td>{state}</td>
+              <td>{_pid}</td>
+              <td>{_state}</td>
               <td>
                 <button>Stop</button>
               </td>

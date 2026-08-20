@@ -64,15 +64,17 @@ defmodule ValoricWeb do
 
   defp html_helpers do
     quote do
-      import Phoenix.HTML
-      import Phoenix.HTML.Form
-      import Phoenix.HTML.Link
-      import Phoenix.HTML.Tag
-
       import ValoricWeb.CoreComponents
       import ValoricWeb.Gettext
 
       alias Phoenix.LiveView.JS
     end
+  end
+
+  @doc """
+  Dispatches to the appropriate controller/etc.
+  """
+  defmacro __using__(which) when is_atom(which) do
+    apply(__MODULE__, which, [])
   end
 end

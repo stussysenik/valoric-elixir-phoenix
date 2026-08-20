@@ -10,7 +10,7 @@ defmodule ValoricProvider.Application do
   @impl true
   def start(_type, _args) do
     children = [
-      {Valoric.Provider.Gateway, []}
+      Valoric.Provider.Gateway
     ]
 
     Supervisor.start_link(children,

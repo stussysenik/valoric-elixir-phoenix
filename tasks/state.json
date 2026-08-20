@@ -1,0 +1,41 @@
+{
+  "version": "0.1.0",
+  "last_updated": "2025-07-18T02:30:00Z",
+  "gates": {
+    "compile": "green",
+    "format": "green",
+    "test": "green"
+  },
+  "milestones": {
+    "m1-umbrella-scaffold": {
+      "status": "complete",
+      "description": "Umbrella app structure, core algebra, supervision tree, provider gateway skeleton",
+      "gates": ["compile", "format", "test"]
+    },
+    "m2-many-agents": {
+      "status": "complete",
+      "description": "Batch spawning, tool sandbox with timeout, cost tracking, Cerebras provider, real-time dashboard",
+      "gates": ["compile", "format", "test"]
+    },
+    "m3-multi-tenancy": {
+      "status": "complete",
+      "description": "Tenant supervisor isolation, per-tenant agent subtrees, tenant CRUD",
+      "gates": ["compile", "format", "test"]
+    },
+    "m4-durable-workflows": {
+      "status": "complete",
+      "description": "Event store, workflow executor with replay, idempotent tool calls",
+      "gates": ["compile", "format", "test"]
+    }
+  },
+  "test_count": 33,
+  "providers": ["stub", "anthropic", "openai", "gemini", "cerebras"],
+  "next_milestone": "m5-enterprise-ready",
+  "next_steps": [
+    "Clustering: distributed agents across nodes",
+    "Hot code upgrades",
+    "OpenTelemetry integration",
+    "SSO / SAML",
+    "Self-hosted deployment (Docker + K8s helm)"
+  ]
+}

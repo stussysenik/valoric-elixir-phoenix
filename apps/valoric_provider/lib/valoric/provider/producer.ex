@@ -2,9 +2,9 @@ defmodule Valoric.Provider.Producer do
   @moduledoc """
   Broadway producer for LLM requests.
 
-  In production, this would pull from a persistent queue (PG listen/notify,
-  SQS, or a Valoric table). For now, it's an in-memory producer that
-  accepts messages via `push_request/1`.
+  Uses a GenStage producer that holds an internal queue.
+  Requests are pushed via `push_request/1` and dispatched
+  on demand by Broadway's processor processes.
   """
 
   use GenStage
@@ -24,7 +24,8 @@ defmodule Valoric.Provider.Producer do
   # ── GenStage callbacks ─────────────────────────────────────────
 
   def init(_) do
-    {:producer, {:queue.new(), 0}, dispatcher: GenStage.DemandDispatcher}
+    {:producer, {:queue.new(), 0},
+     dispatcher: {GenStage.DemandDispatcher, shuffle_demands_on_first_dispatch: true}}
   end
 
   def handle_cast({:push, request}, {queue, demand}) do
